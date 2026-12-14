@@ -1,0 +1,334 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#162641">
+  <meta name="description" content="Simule entradas e saídas de caixa e acompanhe o saldo a cada lançamento.">
+  <title>Fluxo de Caixa</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <main class="login" id="login-screen">
+    <section class="showcase" aria-label="Sobre o simulador">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+        Fluxo de Caixa
+      </div>
+      <div>
+        <h2>Seu caixa em um só lugar.</h2>
+        <p class="showcase-lead">Simule entradas e saídas e acompanhe o saldo a cada lançamento.</p>
+      </div>
+      <div class="mini-panel" aria-hidden="true">
+        <p>Saldo de exemplo</p>
+        <strong>R$ 14.490,00</strong>
+        <div class="mini-bars">
+          <span style="--in: 47%; --out: 26%"></span>
+          <span style="--in: 70%; --out: 38%"></span>
+          <span style="--in: 55%; --out: 29%"></span>
+          <span style="--in: 100%; --out: 33%"></span>
+        </div>
+      </div>
+    </section>
+    <section class="login-side" aria-labelledby="login-title">
+      <form class="login-form" id="login-form" autocomplete="off">
+        <h1 id="login-title" tabindex="-1">Acesse o painel</h1>
+        <p>Entre com os dados fictícios já preenchidos.</p>
+        <div class="login-fields">
+          <label class="field">
+            <span class="field-label">E-mail de demonstração</span>
+            <input class="text-input" type="email" value="demo@example.com" readonly>
+          </label>
+          <label class="field">
+            <span class="field-label">Senha de demonstração</span>
+            <input class="text-input" type="password" value="demonstracao" readonly>
+          </label>
+        </div>
+        <button class="button button-primary" type="submit">Entrar na demonstração</button>
+      </form>
+    </section>
+  </main>
+
+  <div id="dashboard-screen" hidden>
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+          Fluxo de Caixa
+        </div>
+        <div class="topbar-actions">
+          <span class="demo-status">Demonstração</span>
+          <button class="button button-secondary" type="button" id="logout">Sair</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="content">
+      <div class="dashboard-heading">
+        <div>
+          <h1 id="dashboard-title" tabindex="-1">Visão do caixa</h1>
+          <p>Acompanhe o saldo e os próximos vencimentos.</p>
+        </div>
+        <button class="button button-primary" type="button" id="new-transaction">
+          <span class="plus" aria-hidden="true">+</span> Novo lançamento
+        </button>
+      </div>
+
+      <section class="metrics" aria-label="Resumo financeiro">
+        <div class="metric metric-balance">
+          <span class="metric-label">Saldo atual</span>
+          <strong class="metric-value" id="balance"></strong>
+          <span class="metric-note">Movimentações confirmadas</span>
+        </div>
+        <div class="metric metric-projected">
+          <span class="metric-label">Saldo projetado</span>
+          <strong class="metric-value" id="projected"></strong>
+          <span class="metric-note" id="projected-note"></span>
+        </div>
+        <div class="metric">
+          <span class="metric-label"><i class="metric-dot" aria-hidden="true"></i> A receber</span>
+          <strong class="metric-value" id="due-in"></strong>
+          <span class="metric-note" id="due-in-note"></span>
+        </div>
+        <div class="metric">
+          <span class="metric-label"><i class="metric-dot out" aria-hidden="true"></i> A pagar</span>
+          <strong class="metric-value" id="due-out"></strong>
+          <span class="metric-note" id="due-out-note"></span>
+        </div>
+      </section>
+
+      <div class="overview-grid">
+        <section class="panel cash-chart" aria-label="Gráficos do caixa">
+          <div id="forecast-view" aria-labelledby="forecast-title">
+            <div class="panel-heading panel-heading-flex">
+              <div>
+                <h2 id="forecast-title">Projeção do saldo</h2>
+                <p id="forecast-period"></p>
+              </div>
+              <div class="segment" role="group" aria-label="Horizonte da projeção">
+                <button type="button" data-days="7" aria-pressed="true">7 dias</button>
+                <button type="button" data-days="30" aria-pressed="false">30 dias</button>
+              </div>
+            </div>
+            <div class="forecast-body">
+              <div class="forecast-plot">
+                <canvas id="forecast-chart" role="img" aria-describedby="forecast-period forecast-status"></canvas>
+              </div>
+              <div class="forecast-insight" id="forecast-insight">
+                <span class="insight-label" id="insight-label"></span>
+                <strong class="insight-value" id="forecast-status"></strong>
+                <span class="insight-detail" id="insight-detail"></span>
+                <p class="overdue-note" id="overdue-note" hidden>Vencimentos em atraso entram na previsão de hoje.</p>
+              </div>
+            </div>
+          </div>
+
+          <div id="weekly-view" aria-labelledby="weekly-title" hidden>
+            <div class="panel-heading">
+              <h2 id="weekly-title">Movimentação semanal</h2>
+              <p id="weekly-period"></p>
+            </div>
+            <div class="legend" aria-hidden="true">
+              <span><b></b> Entradas confirmadas</span>
+              <span><b class="out"></b> Saídas confirmadas</span>
+            </div>
+            <div class="chart" id="weekly-chart" role="img">
+              <div class="axis" id="axis" aria-hidden="true"></div>
+              <div aria-hidden="true">
+                <div class="plot">
+                  <div class="grid-lines"><i></i><i></i><i></i><i></i><i></i></div>
+                  <div class="groups" id="bars"></div>
+                </div>
+                <div class="periods" id="periods"></div>
+              </div>
+            </div>
+          </div>
+          <div class="chart-footer">
+            <button class="button button-quiet" type="button" id="chart-toggle" aria-controls="forecast-view weekly-view">Ver movimentação semanal</button>
+          </div>
+        </section>
+
+        <section class="panel upcoming" aria-labelledby="upcoming-title">
+          <div class="panel-heading">
+            <h2 id="upcoming-title">Próximos vencimentos</h2>
+          </div>
+          <ul class="upcoming-list" id="upcoming-list"></ul>
+          <p class="upcoming-empty" id="upcoming-empty" hidden>As contas pendentes aparecem aqui.</p>
+          <div class="upcoming-footer">
+            <a class="upcoming-link" href="#lancamentos">Ver lançamentos</a>
+          </div>
+        </section>
+      </div>
+
+      <section class="panel ledger" id="lancamentos" aria-labelledby="history-title" tabindex="-1">
+        <div class="panel-heading ledger-heading">
+          <div>
+            <h2 id="history-title">Lançamentos</h2>
+            <p id="movement-count"></p>
+          </div>
+          <button class="button button-quiet" type="button" id="restore">Restaurar dados de exemplo</button>
+        </div>
+        <form class="filter-bar" id="filters" aria-label="Filtros do extrato">
+          <label>
+            <span class="field-label">Período</span>
+            <select class="text-input" name="period">
+              <option value="">Todo o período</option>
+              <option value="month">Este mês</option>
+              <option value="past-30">Últimos 30 dias</option>
+              <option value="next-7">Próximos 7 dias</option>
+              <option value="next-30">Próximos 30 dias</option>
+            </select>
+          </label>
+          <label>
+            <span class="field-label">Tipo</span>
+            <select class="text-input" name="kind">
+              <option value="">Todos</option>
+              <option value="in">Entradas</option>
+              <option value="out">Saídas</option>
+            </select>
+          </label>
+          <label>
+            <span class="field-label">Categoria</span>
+            <select class="text-input" name="category" id="filter-category">
+              <option value="">Todas</option>
+            </select>
+          </label>
+          <label>
+            <span class="field-label">Situação</span>
+            <select class="text-input" name="status">
+              <option value="">Todas</option>
+              <option value="pending">Pendentes</option>
+              <option value="overdue">Vencidos</option>
+              <option value="received">Recebidos</option>
+              <option value="paid">Pagos</option>
+            </select>
+          </label>
+        </form>
+        <div class="table-wrap" id="table-scroll" role="region" aria-label="Extrato da simulação" tabindex="0">
+          <table class="transactions">
+            <caption class="sr-only">Entradas e saídas da simulação</caption>
+            <thead>
+              <tr>
+                <th scope="col">Movimentação</th>
+                <th scope="col">Categoria</th>
+                <th scope="col">Data</th>
+                <th scope="col">Situação</th>
+                <th scope="col" class="cell-value">Valor</th>
+                <th scope="col">Ações</th>
+              </tr>
+            </thead>
+            <tbody id="transactions"></tbody>
+          </table>
+        </div>
+        <div class="empty-state" id="empty-state" hidden>
+          <p id="empty-message"></p>
+          <button class="button button-secondary" type="button" id="clear-filters">Limpar filtros</button>
+        </div>
+        <p class="storage-note" id="storage-note" hidden></p>
+      </section>
+    </main>
+    <p class="toast" id="feedback" role="status"></p>
+  </div>
+
+  <template id="upcoming-row">
+    <li class="upcoming-row">
+      <span class="movement-icon" aria-hidden="true"></span>
+      <div>
+        <span class="movement-name"></span>
+        <span class="upcoming-meta"><span class="upcoming-status"></span> · <time></time></span>
+      </div>
+      <strong class="movement-value"></strong>
+    </li>
+  </template>
+
+  <template id="entry-row">
+    <tr>
+      <td class="cell-movement">
+        <div class="movement">
+          <span class="movement-icon" aria-hidden="true"></span>
+          <span class="movement-name"></span>
+        </div>
+      </td>
+      <td class="cell-category"></td>
+      <td class="cell-date">
+        <time class="primary-date"></time>
+        <span class="due-date"></span>
+      </td>
+      <td class="cell-status"><span class="status-chip"></span></td>
+      <td class="cell-value movement-value"></td>
+      <td class="cell-actions">
+        <div class="row-actions">
+          <button class="row-button settle-button" type="button" data-action="settle" hidden></button>
+          <button class="row-button" type="button" data-action="edit">Editar</button>
+          <button class="row-button delete-button" type="button" data-action="delete">Excluir</button>
+        </div>
+      </td>
+    </tr>
+  </template>
+
+  <dialog id="transaction-dialog" aria-labelledby="dialog-title">
+    <form id="transaction-form" autocomplete="off">
+      <div class="dialog-heading">
+        <h2 id="dialog-title">Novo lançamento</h2>
+        <button class="button button-secondary close-dialog" type="button" data-close aria-label="Fechar">×</button>
+      </div>
+      <fieldset>
+        <legend>Tipo de movimentação</legend>
+        <div class="choices">
+          <label class="choice"><input type="radio" name="kind" value="in" checked> Entrada</label>
+          <label class="choice"><input type="radio" name="kind" value="out"> Saída</label>
+        </div>
+      </fieldset>
+      <label class="field">
+        <span class="field-label">Descrição</span>
+        <input class="text-input" id="description" placeholder="Ex. Venda de produto" maxlength="80" required autofocus>
+      </label>
+      <div class="form-pair">
+        <label class="field">
+          <span class="field-label">Valor (R$)</span>
+          <input class="text-input" id="amount" inputmode="decimal" placeholder="0,00" maxlength="20" required>
+        </label>
+        <label class="field">
+          <span class="field-label">Categoria</span>
+          <select class="text-input" id="entry-category" required></select>
+        </label>
+      </div>
+      <div class="form-pair">
+        <label class="field">
+          <span class="field-label">Situação</span>
+          <select class="text-input" id="entry-status" required>
+            <option value="settled" id="settled-option">Recebido</option>
+            <option value="pending">Pendente</option>
+          </select>
+        </label>
+        <label class="field" id="due-field" hidden>
+          <span class="field-label">Vencimento</span>
+          <input class="text-input" id="entry-due" type="date" min="0001-01-01" max="9999-12-31" required disabled>
+        </label>
+        <label class="field" id="settled-field">
+          <span class="field-label" id="settled-date-label">Data do recebimento</span>
+          <input class="text-input" id="entry-settled" type="date" min="0001-01-01" required>
+        </label>
+      </div>
+      <p class="form-message" id="editor-message" role="status" hidden></p>
+      <div class="dialog-actions">
+        <button class="button button-secondary" type="button" data-close>Cancelar</button>
+        <button class="button button-primary" type="submit" id="save-entry">Adicionar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="confirm-dialog" aria-labelledby="confirm-title" aria-describedby="confirm-description">
+    <form id="confirm-form">
+      <h2 id="confirm-title"></h2>
+      <p class="confirm-description" id="confirm-description"></p>
+      <div class="dialog-actions">
+        <button class="button button-secondary" type="button" data-close autofocus>Cancelar</button>
+        <button class="button button-primary" type="submit" id="confirm-action"></button>
+      </div>
+    </form>
+  </dialog>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
