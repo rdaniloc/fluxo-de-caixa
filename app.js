@@ -3,6 +3,8 @@ import {
   projectBalance, statusOf, validDate, validLedger
 } from "./cash-model.js";
 import { drawForecast, drawWeekly } from "./charts.js";
+import { readLedger, updateLedger } from "./ledger-store.js";
+import { receiptPicker } from "./receipts.js";
 
 const storageKey = "fluxo-de-caixa.lancamentos.v1";
 const unavailableStorage = "Neste navegador, os lançamentos de teste duram até recarregar a página.";
@@ -13,6 +15,10 @@ const dashboardScreen = byId("dashboard-screen");
 const transactionDialog = byId("transaction-dialog");
 const transactionForm = byId("transaction-form");
 const confirmDialog = byId("confirm-dialog");
+const settlementDialog = byId("settlement-dialog");
+const receiptDialog = byId("receipt-dialog");
+const editorReceipt = receiptPicker(byId("editor-receipt"));
+const settlementReceipt = receiptPicker(byId("settlement-receipt"));
 const editorStatus = byId("entry-status");
 const dueDate = byId("entry-due");
 const settledDate = byId("entry-settled");
@@ -33,7 +39,27 @@ let horizon = 7;
 let projection;
 let editingEntry = null;
 let pendingConfirmation = null;
+let settlingEntry = null;
+let receiptUrl;
 let feedbackTimer;
+let indexedStorage = false;
+
+const ledgerReady = readLedger().then((saved) => {
+  indexedStorage = true;
+  if (validLedger(saved)) {
+    entries = saved;
+    storageMessage = "";
+  }
+}).catch(() => {
+  // The existing ledger remains available on browsers that limit IndexedDB.
+});
+
+let ledgerChannel;
+try {
+  ledgerChannel = new BroadcastChannel(storageKey);
+} catch {
+  // Single-tab use still works when the browser limits cross-tab updates.
+}
 
 function readSavedEntries() {
   try {
@@ -64,6 +90,20 @@ function saveEntries(next) {
 }
 
 async function updateEntries(change) {
+  if (indexedStorage) {
+    let result;
+    try {
+      result = await updateLedger(entries, change);
+    } catch {
+      return "storage-error";
+    }
+    entries = result.entries;
+    storageMessage = "";
+    renderDashboard();
+    if (result.status === "saved") ledgerChannel?.postMessage("changed");
+    return result.status;
+  }
+
   const apply = () => {
     const latest = storageSynced ? readSavedEntries() ?? entries : entries;
     const next = change(latest);
@@ -74,6 +114,7 @@ async function updateEntries(change) {
       return "changed";
     }
     if (!validLedger(next)) return "invalid";
+    if (next.some((entry) => entry.receipt)) return "storage-error";
 
     saveEntries(next);
     entries = next;
@@ -163,6 +204,7 @@ function rowFor(entry) {
   const settle = row.querySelector('[data-action="settle"]');
   settle.hidden = Boolean(entry.settledOn);
   settle.textContent = outgoing ? "Marcar como pago" : "Marcar como recebido";
+  row.querySelector('[data-action="receipt"]').hidden = !entry.receipt;
   for (const button of row.querySelectorAll("[data-action]")) {
     button.setAttribute("aria-label", button.textContent + " · " + entry.title);
   }
@@ -254,6 +296,7 @@ function updateEditor() {
   byId("settled-field").hidden = pending;
   dueDate.disabled = !pending;
   settledDate.disabled = pending;
+  editorReceipt.setKind(kind);
 }
 
 function openEditor(entry = null) {
@@ -271,7 +314,8 @@ function openEditor(entry = null) {
   settledDate.max = date;
 
   for (const field of [description, amount, dueDate, settledDate]) field.setCustomValidity("");
-  byId("editor-message").hidden = true;
+  reportError("editor-message");
+  editorReceipt.reset(kind, entry?.receipt);
   byId("dialog-title").textContent = entry ? "Editar lançamento" : "Novo lançamento";
   byId("save-entry").textContent = entry ? "Salvar alterações" : "Adicionar";
   updateEditor();
@@ -291,10 +335,22 @@ function focusRow(id) {
   return true;
 }
 
-function reportEditorError(message) {
-  const element = byId("editor-message");
+function reportError(id, message = "") {
+  const element = byId(id);
   element.textContent = message;
-  element.hidden = false;
+  element.hidden = !message;
+}
+
+function saveError(receipt) {
+  return receipt
+    ? "Falha ao salvar o comprovante neste navegador. Tente novamente ou limpe a seleção para salvar o lançamento."
+    : "Falha ao salvar as alterações neste navegador. Tente novamente.";
+}
+
+function sameEntry(current, previous) {
+  const fields = ["kind", "title", "cents", "category", "dueOn", "settledOn"];
+  return current && fields.every((field) => current[field] === previous[field]) &&
+    current.receipt?.id === previous.receipt?.id;
 }
 
 function openConfirmation(action, entry = null) {
@@ -302,41 +358,57 @@ function openConfirmation(action, entry = null) {
   const deleting = action === "delete";
   byId("confirm-title").textContent = deleting ? "Excluir lançamento?" : "Restaurar dados de exemplo?";
   byId("confirm-description").textContent = deleting
-    ? "O lançamento “" + entry.title + "” será removido do extrato e dos cálculos."
-    : "Os dados de exemplo vão substituir os lançamentos de teste deste navegador.";
+    ? "O lançamento “" + entry.title + "” será removido" + (entry.receipt ? " com seu comprovante." : " do extrato.")
+    : "Os exemplos vão substituir os lançamentos de teste e seus comprovantes neste navegador.";
+  reportError("confirm-message");
   byId("confirm-action").textContent = deleting ? "Excluir lançamento" : "Restaurar dados";
   byId("confirm-action").classList.toggle("button-danger", deleting);
   confirmDialog.showModal();
 }
 
-async function settleEntry(entry, button) {
-  button.disabled = true;
-  try {
-    const result = await updateEntries((latest) => {
-      const pending = latest.find((item) => item.id === entry.id && !item.settledOn);
-      if (!pending) return null;
-      const date = currentDate();
-      return latest.map((item) => item.id === entry.id ? { ...item, settledOn: date } : item);
-    });
-    if (result !== "saved") {
-      notify("O lançamento já foi atualizado.");
-    } else {
-      const action = entry.kind === "out" ? "Pagamento" : "Recebimento";
-      notify(action + " confirmado. Saldo atual de " + formatMoney(projection.current) + ".");
-    }
-    if (!focusRow(entry.id)) filters.elements.namedItem("status").focus({ preventScroll: true });
-  } finally {
-    button.disabled = false;
-  }
+function openSettlement(entry) {
+  settlingEntry = entry;
+  const label = entry.kind === "out" ? "Confirmar pagamento" : "Confirmar recebimento";
+  byId("settlement-title").textContent = label;
+  byId("settlement-action").textContent = label;
+  byId("settlement-description").textContent = entry.title + " · " + formatMoney(entry.cents);
+  settlementReceipt.reset(entry.kind, entry.receipt);
+  reportError("settlement-message");
+  settlementDialog.showModal();
+}
+
+function openReceipt(entry) {
+  const { blob, name } = entry.receipt;
+  receiptUrl = URL.createObjectURL(blob);
+  byId("receipt-title").textContent = entry.kind === "out" ? "Comprovante de pagamento" : "Comprovante de recebimento";
+  byId("receipt-entry").textContent = entry.title + " · " + formatMoney(entry.cents);
+  byId("receipt-filename").textContent = name;
+  byId("receipt-open").href = receiptUrl;
+  const download = byId("receipt-download");
+  download.href = receiptUrl;
+  download.download = name;
+
+  const preview = byId("receipt-preview");
+  preview.hidden = !blob.type.startsWith("image/");
+  if (!preview.hidden) preview.src = receiptUrl;
+  receiptDialog.showModal();
 }
 
 for (const select of [editorCategory, byId("filter-category")]) {
   for (const [value, label] of Object.entries(categories)) select.add(new Option(label, value));
 }
 
-byId("login-form").addEventListener("submit", (event) => {
+byId("login-form").addEventListener("submit", async (event) => {
   event.preventDefault();
-  showScreen(true);
+  const button = event.currentTarget.querySelector('[type="submit"]');
+  if (button.disabled) return;
+  button.disabled = true;
+  try {
+    await ledgerReady;
+    showScreen(true);
+  } finally {
+    button.disabled = false;
+  }
 });
 
 byId("logout").addEventListener("click", () => {
@@ -347,11 +419,25 @@ byId("logout").addEventListener("click", () => {
 
 byId("new-transaction").addEventListener("click", () => openEditor());
 byId("restore").addEventListener("click", () => openConfirmation("restore"));
-for (const dialog of [transactionDialog, confirmDialog]) {
+for (const dialog of [transactionDialog, confirmDialog, settlementDialog, receiptDialog]) {
+  const isSubmitting = () => dialog.querySelector('button[type="submit"]')?.disabled;
   dialog.querySelectorAll("[data-close]").forEach((button) => {
-    button.addEventListener("click", () => dialog.close());
+    button.addEventListener("click", () => {
+      if (!isSubmitting()) dialog.close();
+    });
+  });
+  dialog.addEventListener("cancel", (event) => {
+    if (isSubmitting()) event.preventDefault();
   });
 }
+
+receiptDialog.addEventListener("close", () => {
+  byId("receipt-preview").removeAttribute("src");
+  byId("receipt-open").removeAttribute("href");
+  byId("receipt-download").removeAttribute("href");
+  URL.revokeObjectURL(receiptUrl);
+  receiptUrl = undefined;
+});
 
 for (const button of document.querySelectorAll("[data-days]")) {
   button.addEventListener("click", () => setHorizon(Number(button.dataset.days)));
@@ -379,7 +465,8 @@ tableBody.addEventListener("click", (event) => {
   if (!entry) return;
   if (button.dataset.action === "edit") openEditor(entry);
   if (button.dataset.action === "delete") openConfirmation("delete", entry);
-  if (button.dataset.action === "settle") void settleEntry(entry, button);
+  if (button.dataset.action === "settle") openSettlement(entry);
+  if (button.dataset.action === "receipt" && entry.receipt) openReceipt(entry);
 });
 
 transactionForm.addEventListener("change", (event) => {
@@ -427,17 +514,27 @@ transactionForm.addEventListener("submit", async (event) => {
   };
 
   const submit = byId("save-entry");
+  if (submit.disabled) return;
   submit.disabled = true;
+  reportError("editor-message");
   try {
+    const receipt = await editorReceipt.value();
+    if (receipt === undefined) return;
+    entry.receipt = receipt;
+
     const result = await updateEntries((latest) => {
       if (!previous) return [...latest, entry];
       const current = latest.find(({ id }) => id === previous.id);
-      if (!current || Object.keys(previous).some((key) => previous[key] !== current[key])) return null;
+      if (!sameEntry(current, previous)) return null;
       return latest.map((item) => item.id === entry.id ? entry : item);
     });
 
     if (result === "invalid") {
-      reportEditorError("O valor total excede o limite da simulação.");
+      reportError("editor-message", "O valor total excede o limite da simulação.");
+      return;
+    }
+    if (result === "storage-error") {
+      reportError("editor-message", saveError(receipt));
       return;
     }
     if (result === "changed") {
@@ -460,14 +557,60 @@ transactionForm.addEventListener("submit", async (event) => {
   }
 });
 
+byId("settlement-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const entry = settlingEntry;
+  const button = byId("settlement-action");
+  if (button.disabled) return;
+  button.disabled = true;
+  reportError("settlement-message");
+
+  try {
+    const receipt = await settlementReceipt.value();
+    if (receipt === undefined) return;
+
+    const result = await updateEntries((latest) => {
+      const current = latest.find((item) => item.id === entry.id);
+      if (!sameEntry(current, entry) || current.settledOn) return null;
+      const settled = { ...current, settledOn: currentDate(), receipt };
+      return latest.map((item) => item.id === entry.id ? settled : item);
+    });
+
+    if (result === "storage-error" || result === "invalid") {
+      reportError("settlement-message", saveError(receipt));
+      return;
+    }
+
+    settlementDialog.close();
+    if (result === "saved") {
+      const action = entry.kind === "out" ? "Pagamento" : "Recebimento";
+      notify(action + " confirmado. Saldo atual de " + formatMoney(projection.current) + ".");
+    } else {
+      notify("O lançamento já foi atualizado.");
+    }
+    if (!focusRow(entry.id)) filters.elements.namedItem("status").focus({ preventScroll: true });
+  } finally {
+    button.disabled = false;
+  }
+});
+
 byId("confirm-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const { action, entry } = pendingConfirmation;
   const button = byId("confirm-action");
+  if (button.disabled) return;
   button.disabled = true;
+  reportError("confirm-message");
   try {
+    const result = action === "restore"
+      ? await updateEntries(() => demoEntries(currentDate()))
+      : await updateEntries((latest) => latest.filter(({ id }) => id !== entry.id));
+    if (result !== "saved") {
+      reportError("confirm-message", saveError());
+      return;
+    }
+
     if (action === "restore") {
-      await updateEntries(() => demoEntries(currentDate()));
       filters.reset();
       renderLedger();
       tableScroll.scrollTop = 0;
@@ -475,7 +618,6 @@ byId("confirm-form").addEventListener("submit", async (event) => {
       setChartView("forecast");
       notify("Dados de exemplo restaurados.");
     } else {
-      await updateEntries((latest) => latest.filter(({ id }) => id !== entry.id));
       notify("Lançamento excluído.");
     }
     confirmDialog.close();
@@ -486,8 +628,17 @@ byId("confirm-form").addEventListener("submit", async (event) => {
   }
 });
 
+ledgerChannel?.addEventListener("message", async () => {
+  if (!indexedStorage) return;
+  const saved = await readLedger().catch(() => null);
+  if (validLedger(saved)) {
+    entries = saved;
+    renderDashboard();
+  }
+});
+
 window.addEventListener("storage", (event) => {
-  if (event.key !== storageKey || !storageSynced) return;
+  if (indexedStorage || event.key !== storageKey || !storageSynced) return;
   entries = readSavedEntries() ?? entries;
   renderDashboard();
 });

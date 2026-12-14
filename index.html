@@ -259,6 +259,7 @@
       <td class="cell-actions">
         <div class="row-actions">
           <button class="row-button settle-button" type="button" data-action="settle" hidden></button>
+          <button class="row-button" type="button" data-action="receipt" hidden>Ver comprovante</button>
           <button class="row-button" type="button" data-action="edit">Editar</button>
           <button class="row-button delete-button" type="button" data-action="delete">Excluir</button>
         </div>
@@ -310,6 +311,7 @@
           <input class="text-input" id="entry-settled" type="date" min="0001-01-01" required>
         </label>
       </div>
+      <div id="editor-receipt"></div>
       <p class="form-message" id="editor-message" role="status" hidden></p>
       <div class="dialog-actions">
         <button class="button button-secondary" type="button" data-close>Cancelar</button>
@@ -322,12 +324,59 @@
     <form id="confirm-form">
       <h2 id="confirm-title"></h2>
       <p class="confirm-description" id="confirm-description"></p>
+      <p class="form-message" id="confirm-message" role="status" hidden></p>
       <div class="dialog-actions">
         <button class="button button-secondary" type="button" data-close autofocus>Cancelar</button>
         <button class="button button-primary" type="submit" id="confirm-action"></button>
       </div>
     </form>
   </dialog>
+
+  <dialog id="settlement-dialog" aria-labelledby="settlement-title" aria-describedby="settlement-description">
+    <form id="settlement-form" autocomplete="off">
+      <div class="dialog-heading">
+        <h2 id="settlement-title"></h2>
+        <button class="button button-secondary close-dialog" type="button" data-close aria-label="Fechar">×</button>
+      </div>
+      <p class="settlement-description" id="settlement-description"></p>
+      <div id="settlement-receipt"></div>
+      <p class="form-message" id="settlement-message" role="status" hidden></p>
+      <div class="dialog-actions">
+        <button class="button button-secondary" type="button" data-close>Cancelar</button>
+        <button class="button button-primary" type="submit" id="settlement-action"></button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="receipt-dialog" aria-labelledby="receipt-title">
+    <div class="dialog-heading">
+      <h2 id="receipt-title"></h2>
+      <button class="button button-secondary close-dialog" type="button" data-close aria-label="Fechar">×</button>
+    </div>
+    <p class="receipt-entry" id="receipt-entry"></p>
+    <p class="receipt-filename" id="receipt-filename"></p>
+    <img class="receipt-preview" id="receipt-preview" alt="Imagem do comprovante" hidden>
+    <div class="dialog-actions receipt-actions">
+      <a class="button button-secondary" id="receipt-open" target="_blank" rel="noopener noreferrer">Abrir arquivo</a>
+      <a class="button button-primary" id="receipt-download" download>Baixar</a>
+    </div>
+  </dialog>
+
+  <template id="receipt-picker">
+    <fieldset class="receipt-picker">
+      <legend><span class="receipt-label"></span> <span class="receipt-optional">opcional</span></legend>
+      <label class="receipt-choose">
+        <input class="sr-only" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp">
+        <span class="button button-secondary">Escolher arquivo</span>
+      </label>
+      <p class="receipt-hint">PDF, JPG, PNG ou WebP. Use arquivos de exemplo. Eles ficam neste navegador.</p>
+      <div class="receipt-current" hidden>
+        <span class="receipt-name"></span>
+        <button class="row-button delete-button" type="button">Remover</button>
+      </div>
+      <p class="form-message receipt-message" role="status" hidden></p>
+    </fieldset>
+  </template>
 
   <script type="module" src="./app.js"></script>
 </body>

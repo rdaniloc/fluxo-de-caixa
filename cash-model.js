@@ -1,3 +1,5 @@
+import { validReceipt } from "./receipts.js";
+
 export const categories = {
   sales: "Vendas",
   services: "Serviços",
@@ -111,7 +113,8 @@ function validEntry(entry) {
     Object.hasOwn(categories, entry.category) &&
     Number.isSafeInteger(entry.cents) && entry.cents > 0 &&
     (entry.settledOn === null ? validDate(entry.dueOn) : validDate(entry.settledOn)) &&
-    (entry.dueOn === null || validDate(entry.dueOn));
+    (entry.dueOn === null || validDate(entry.dueOn)) &&
+    (entry.receipt == null || validReceipt(entry.receipt));
 }
 
 export function validLedger(entries) {

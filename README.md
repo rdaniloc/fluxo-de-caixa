@@ -7,7 +7,8 @@ Projeto de portfólio que simula a gestão de caixa de um pequeno negócio. A te
 - Registro de entradas, saídas, contas a pagar e contas a receber.
 - Comparação entre saldo atual e saldo projetado para 7 ou 30 dias, com alerta de saldo negativo.
 - Próximos vencimentos, movimentação semanal e extrato com filtros, edição e exclusão de lançamentos.
-- Dados de teste salvos no navegador e opção de restaurar os exemplos.
+- Anexo opcional de comprovantes em PDF, JPG, PNG ou WebP, com acesso pelo extrato.
+- Lançamentos e comprovantes salvos no navegador e opção de restaurar os exemplos.
 
 ## Executar localmente
 
